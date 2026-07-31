@@ -15,7 +15,10 @@ classifiers = [
   "Programming Language :: Python :: 3 :: Only",
 ]
 
-dependencies = []
+dependencies = ["python-fastllm>=0.0.34"]
+
+[project.scripts]
+iconmage = "iconmage.cli:main"
 
 [project.optional-dependencies]
 dev = [
@@ -32,3 +35,6 @@ version = { attr = "iconmage.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["iconmage"]
+
+[tool.setuptools.package-data]
+iconmage = ["templates/*.icon/icon.json", "templates/*.icon/Assets/*.svg"]

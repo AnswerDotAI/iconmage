@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from fastllm.acomplete import acomplete
-from fastllm.types import Completion, Msg, Part, PartType
+from fastllm.types import Completion, Msg, Part, Text, InputImage
 
 from .core import create_icon, render_icon, validate_svg
 
@@ -75,7 +75,7 @@ async def _generate(prompt, model, count, background):
     text = (f'Create {count} genuinely distinct icon concepts for this request:\n\n{prompt}\n\n'
         f'The Icon Composer background will be {background}. Give each candidate a meaningful short name. Each SVG must '
         'use viewBox="0 0 1024 1024", occupy the central composition confidently, and remain simple enough for 32 px.')
-    data = await _call_tool([Part(PartType.text, text)], model, tool)
+    data = await _call_tool([Text(text)], model, tool)
     candidates = []
     for o in data['candidates']:
         try: candidates.append(_clean_candidate(o))
@@ -94,15 +94,15 @@ def _preview_parts(prompt, brief, candidates, root, background):
         'contrast across appearances, and recognition in the 32 px render. These renders show the full square canvas: macOS '
         'crops the shipped icon to an inset rounded rectangle, so treat corner content as lost and judge the centred mark. '
         f'Return specific revision guidance even for the winner.\n\nRequest: {prompt}\nBrief: {brief}')
-    parts = [Part(PartType.text, intro)]
+    parts = [Text(intro)]
     for i,candidate in enumerate(candidates):
         base = root/f'candidate-{i}'
         icon = create_icon(candidate.svg, base/'AppIcon.icon', background)
         large = render_icon(icon, base/'large', ('Default', 'Dark', 'TintedLight'), width=256, height=256)
         small = render_icon(icon, base/'small', ('Default',), width=32, height=32)
-        parts.append(Part(PartType.text, f'Candidate {i}: {candidate.name}. {candidate.rationale}'))
+        parts.append(Text(f'Candidate {i}: {candidate.name}. {candidate.rationale}'))
         for label,path in [*large.items(), ('Default at 32 px', small['Default'])]:
-            parts.extend([Part(PartType.text, label), Part(PartType.input_image, _data_url(path))])
+            parts.extend([Text(label), InputImage(_data_url(path))])
     return parts
 
 
@@ -120,8 +120,8 @@ async def _revise(prompt, candidate, decision, previews, model):
         f'\n\nOriginal request: {prompt}\nCandidate: {candidate.name}'
         f'\nCurrent SVG:\n{candidate.svg}\nCritique: {decision["critique"]}'
         f'\nRequested revision: {decision["revision"]}')
-    parts = [Part(PartType.text, text)]
-    for label,path in previews: parts.extend([Part(PartType.text, label), Part(PartType.input_image, _data_url(path))])
+    parts = [Text(text)]
+    for label,path in previews: parts.extend([Text(label), InputImage(_data_url(path))])
     data = await _call_tool(parts, model, tool)
     return _clean_candidate(data['candidate'])
 

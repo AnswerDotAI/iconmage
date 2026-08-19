@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from fastllm.acomplete import acomplete
-from fastllm.types import Completion, Msg, Part, Text, InputImage
+from aidialog.msg_parts import Completion, Msg, Part, Text, InputImage
 
 from .core import create_icon, render_icon, validate_svg
 

@@ -1,12 +1,13 @@
 "Agent-assisted SVG ideation, visual critique, revision, and Icon Composer output."
 
-import base64, json, tempfile
+import json, tempfile
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from fastcore.utils import to_data_url
 from fastllm.acomplete import acomplete
-from aidialog.msg_parts import Completion, Msg, Part, Text, InputImage
+from aidialog.msg_parts import Completion, Msg, Text, InputImage
 
 from .core import create_icon, render_icon, validate_svg
 
@@ -84,11 +85,6 @@ async def _generate(prompt, model, count, background):
     return data['brief'],candidates
 
 
-def _data_url(path):
-    data = base64.b64encode(Path(path).read_bytes()).decode()
-    return f'data:image/png;base64,{data}'
-
-
 def _preview_parts(prompt, brief, candidates, root, background):
     intro = ('Choose the strongest production icon for the original request below. Judge concept fit, silhouette, balance, '
         'contrast across appearances, and recognition in the 32 px render. These renders show the full square canvas: macOS '
@@ -102,7 +98,7 @@ def _preview_parts(prompt, brief, candidates, root, background):
         small = render_icon(icon, base/'small', ('Default',), width=32, height=32)
         parts.append(Text(f'Candidate {i}: {candidate.name}. {candidate.rationale}'))
         for label,path in [*large.items(), ('Default at 32 px', small['Default'])]:
-            parts.extend([Text(label), InputImage(_data_url(path))])
+            parts.extend([Text(label), InputImage(to_data_url(path))])
     return parts
 
 
@@ -121,7 +117,7 @@ async def _revise(prompt, candidate, decision, previews, model):
         f'\nCurrent SVG:\n{candidate.svg}\nCritique: {decision["critique"]}'
         f'\nRequested revision: {decision["revision"]}')
     parts = [Text(text)]
-    for label,path in previews: parts.extend([Text(label), InputImage(_data_url(path))])
+    for label,path in previews: parts.extend([Text(label), InputImage(to_data_url(path))])
     data = await _call_tool(parts, model, tool)
     return _clean_candidate(data['candidate'])
 

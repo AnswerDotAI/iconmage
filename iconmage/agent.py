@@ -1,4 +1,15 @@
-"Agent-assisted SVG ideation, visual critique, revision, and Icon Composer output."
+"""Agent-assisted SVG ideation, visual critique, revision, and Icon Composer output.
+
+`generate_icon` drafts multiple SVG candidates from a text brief, renders previews for visual critique, revises the strongest candidate across rounds, and returns an `IconResult` pointing to the `.icon` bundle, renders, and manifest.
+
+```python
+result = await generate_icon('A bold geometric weather icon', 'AppIcon.icon')
+```
+
+Invalid counts (`candidates < 2` or `rounds < 1`) or invalid SVG raise `ValueError`; existing destinations without `overwrite=True` raise `FileExistsError`; missing tool calls in model responses raise `RuntimeError`.
+"""
+# - order: 2
+# - title: Agent icon generation
 
 import json, tempfile
 import xml.etree.ElementTree as ET
@@ -22,20 +33,22 @@ Return complete standalone SVG, not prose or Markdown fences.'''
 
 @dataclass
 class Candidate:
-    name: str
-    svg: str
-    rationale: str = ''
+    "One generated SVG icon candidate."
+    name: str           # Short identifier for the candidate
+    svg: str            # Validated 1024-square SVG source text
+    rationale: str = '' # Designer notes explaining the visual concept
 
 
 @dataclass
 class IconResult:
-    brief: str
-    candidate: Candidate
-    feedback: list
-    icon: Path
-    renders: dict
-    render_dir: Path
-    manifest: Path
+    "Output bundle and metadata returned by `generate_icon`."
+    brief: str           # Expanded design brief produced by the first round
+    candidate: Candidate # Final winning `Candidate`
+    feedback: list       # Per-round judge decisions and critique notes
+    icon: Path           # Path to the final `.icon` document
+    renders: dict        # `{rendition_name: png_path}` renders for the final icon
+    render_dir: Path     # Directory containing the final PNG previews
+    manifest: Path       # Path to the saved JSON generation manifest
 
 
 def _tool(name, description, properties, required):
@@ -123,14 +136,14 @@ async def _revise(prompt, candidate, decision, previews, model):
 
 
 async def generate_icon(
-    prompt, # Natural-language brief for the icon
-    dest, # Path of the `.icon` document to create
-    background='#fff2d5', # Icon Composer background, as `#RGB` or `#RRGGBB`
-    model='codex/gpt-5.6-terra', # fastllm model string
-    candidates=4, # SVG candidates to generate in the first round
-    rounds=2, # Judge rounds; each but the last is followed by a revision
-    overwrite=False, # Replace `dest` if it already exists?
-):
+    prompt: str,                  # Natural-language brief for the icon
+    dest: str | Path,             # Path of the `.icon` document to create
+    background: str = '#fff2d5',  # Icon Composer background as `#RGB` or `#RRGGBB`
+    model: str = 'codex/gpt-5.6-terra', # `fastllm` model string
+    candidates: int = 4,          # SVG candidates to generate in the first round (at least 2)
+    rounds: int = 2,              # Judge rounds (at least 1); each round before the last revises the winner
+    overwrite: bool = False,      # Replace `dest` if it already exists?
+) -> IconResult:                  # Final brief, winning `Candidate`, feedback, `.icon` path, renders, and manifest
     "Generate, visually critique, revise, and package an Apple icon from a natural-language brief."
     if candidates < 2: raise ValueError('candidates must be at least 2')
     if rounds < 1: raise ValueError('rounds must be at least 1')

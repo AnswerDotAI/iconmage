@@ -1,4 +1,8 @@
-"Command-line interface for iconmage."
+"Command-line entry point for `iconmage` (`create`, `render`, `compile`, `install`, `verify`, `generate`)."
+# - order: 3
+# - title: Command-line interface
+
+__all__ = ['main']
 
 import argparse, asyncio, json
 
@@ -50,7 +54,10 @@ def _parser():
     return parser
 
 
-def main(argv=None):
+def main(
+    argv: list[str] | None = None, # CLI argument list (defaults to `sys.argv[1:]`)
+) -> None:
+    "Run the `iconmage` command-line interface (`create`, `render`, `compile`, `install`, `verify`, `generate`)."
     args = _parser().parse_args(argv)
     if args.command == 'create': print(create_icon(args.svg, args.icon, args.background, args.overwrite))
     elif args.command == 'render':

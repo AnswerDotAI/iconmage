@@ -5,7 +5,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from fastcore.utils import to_data_url
+from fastcore.utils import fenced_blocks, to_data_url
 from fastllm.acomplete import acomplete
 from aidialog.msg_parts import Completion, Msg, Text, InputImage
 
@@ -63,7 +63,7 @@ async def _call_tool(parts, model, tool, max_tokens=20000):
 
 def _clean_candidate(data):
     svg = data['svg'].strip()
-    if svg.startswith('```'): svg = svg.split('\n', 1)[1].rsplit('```', 1)[0].strip()
+    if svg.startswith('```') and (bs := fenced_blocks(svg)): svg = bs[0][1].strip()
     validate_svg(svg)
     return Candidate(data['name'], svg, data.get('rationale', ''))
 

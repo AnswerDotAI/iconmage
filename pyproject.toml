@@ -32,7 +32,7 @@ Homepage = "https://github.com/AnswerDotAI/iconmage"
 
 Documentation = "https://AnswerDotAI.github.io/iconmage/"
 
-[project.entry-points.nbdev]
+[project.entry-points.fastship]
 iconmage = "iconmage._modidx:d"
 [tool.setuptools.dynamic]
 version = { attr = "iconmage.__version__" }

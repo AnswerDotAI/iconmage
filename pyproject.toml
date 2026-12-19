@@ -4,7 +4,6 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "iconmage"
-dynamic = ["version"]
 description = "Create, render, compile, and verify Apple icon bundles"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -16,6 +15,7 @@ classifiers = [
 ]
 
 dependencies = ["fastcore>=2.2.47", "python-fastllm>=0.0.38"]
+version = "0.1.1"
 
 [project.scripts]
 iconmage = "iconmage.cli:main"
@@ -34,9 +34,6 @@ Documentation = "https://AnswerDotAI.github.io/iconmage/"
 
 [project.entry-points.fastship]
 iconmage = "iconmage._modidx:d"
-[tool.setuptools.dynamic]
-version = { attr = "iconmage.__version__" }
-
 [tool.setuptools.packages.find]
 include = ["iconmage"]
 

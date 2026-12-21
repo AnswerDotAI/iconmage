@@ -1,6 +1,16 @@
 <!-- do not remove -->
 
+## 0.1.1
+
+### New Features
+
+- Use fastllm Text and InputImage part constructors instead of Part(PartType...) ([#1](https://github.com/AnswerDotAI/iconmage/issues/1))
+
+### Bug Fixes
+
+- Validate replacement artwork before saving ([#2](https://github.com/AnswerDotAI/iconmage/pull/2)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.0
 
 - Init release
-

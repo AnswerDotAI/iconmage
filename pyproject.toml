@@ -15,7 +15,7 @@ classifiers = [
 ]
 
 dependencies = ["fastcore>=2.2.47", "python-fastllm>=0.0.38"]
-version = "0.1.1"
+version = "0.1.2"
 
 [project.scripts]
 iconmage = "iconmage.cli:main"

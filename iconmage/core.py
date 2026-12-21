@@ -56,15 +56,16 @@ def create_icon(
 ) -> Path:                   # Path to the created `.icon` bundle
     "Create an Icon Composer `.icon` document from a flat 1024-square SVG."
     dest = Path(dest)
-    if dest.exists():
-        if not overwrite: raise FileExistsError(dest)
-        shutil.rmtree(dest)
-    template = Path(str(files('iconmage')/'templates/silhouette.icon'))
+    exists = dest.exists()
+    if exists and not overwrite: raise FileExistsError(dest)
+    text,color = validate_svg(svg),_srgb(background)
+    if exists: shutil.rmtree(dest)
+    template = files('iconmage')/'templates/silhouette.icon'
     shutil.copytree(template, dest)
-    (dest/'Assets/artwork.svg').write_text(validate_svg(svg))
+    (dest/'Assets/artwork.svg').write_text(text)
     config_path = dest/'icon.json'
     config = json.loads(config_path.read_text())
-    config['fill']['automatic-gradient'] = _srgb(background)
+    config['fill']['automatic-gradient'] = color
     config_path.write_text(json.dumps(config, indent=2) + '\n')
     return dest
 

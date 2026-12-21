@@ -51,14 +51,14 @@ class IconResult:
     manifest: Path       # Path to the saved JSON generation manifest
 
 
-def _tool(name, description, properties, required):
-    params = dict(type='object', properties=properties, required=required)
+def _tool(name, description, properties):
+    params = dict(type='object', properties=properties, required=list(properties))
     return dict(type='function', function=dict(name=name, description=description, parameters=params))
 
 
 def _candidate_schema():
     properties = dict(name=dict(type='string'), svg=dict(type='string'), rationale=dict(type='string'))
-    return dict(type='object', properties=properties, required=['name', 'svg', 'rationale'])
+    return dict(type='object', properties=properties, required=list(properties))
 
 
 async def _call_tool(parts, model, tool, max_tokens=20000):
@@ -84,8 +84,7 @@ def _clean_candidate(data):
 async def _generate(prompt, model, count, background):
     candidate = dict(type='array', minItems=count, maxItems=count, items=_candidate_schema())
     properties = dict(brief=dict(type='string'), candidates=candidate)
-    tool = _tool('submit_icon_candidates', 'Submit the structured brief and distinct SVG candidates', properties,
-        ['brief', 'candidates'])
+    tool = _tool('submit_icon_candidates', 'Submit the structured brief and distinct SVG candidates', properties)
     text = (f'Create {count} genuinely distinct icon concepts for this request:\n\n{prompt}\n\n'
         f'The Icon Composer background will be {background}. Give each candidate a meaningful short name. Each SVG must '
         'use viewBox="0 0 1024 1024", occupy the central composition confidently, and remain simple enough for 32 px.')
@@ -98,39 +97,37 @@ async def _generate(prompt, model, count, background):
     return data['brief'],candidates
 
 
-def _preview_parts(prompt, brief, candidates, root, background):
+async def _judge(prompt, brief, candidates, root, background, model):
     intro = ('Choose the strongest production icon for the original request below. Judge concept fit, silhouette, balance, '
         'contrast across appearances, and recognition in the 32 px render. These renders show the full square canvas: macOS '
         'crops the shipped icon to an inset rounded rectangle, so treat corner content as lost and judge the centred mark. '
         f'Return specific revision guidance even for the winner.\n\nRequest: {prompt}\nBrief: {brief}')
-    parts = [Text(intro)]
+    parts,previews = [Text(intro)],[]
     for i,candidate in enumerate(candidates):
         base = root/f'candidate-{i}'
         icon = create_icon(candidate.svg, base/'AppIcon.icon', background)
         large = render_icon(icon, base/'large', ('Default', 'Dark', 'TintedLight'), width=256, height=256)
         small = render_icon(icon, base/'small', ('Default',), width=32, height=32)
         parts.append(Text(f'Candidate {i}: {candidate.name}. {candidate.rationale}'))
-        for label,path in [*large.items(), ('Default at 32 px', small['Default'])]:
-            parts.extend([Text(label), InputImage(to_data_url(path))])
-    return parts
-
-
-async def _judge(prompt, brief, candidates, root, background, model):
+        paths = {**large, 'Default at 32 px': small['Default']}
+        images = [(label,InputImage(to_data_url(path))) for label,path in paths.items()]
+        for label,image in images: parts.extend([Text(label), image])
+        previews.append(images)
     selected = dict(type='integer', minimum=0, maximum=len(candidates)-1)
     properties = dict(selected=selected, critique=dict(type='string'), revision=dict(type='string'))
-    tool = _tool('select_icon', 'Select the best candidate and explain how it should improve', properties,
-        ['selected', 'critique', 'revision'])
-    return await _call_tool(_preview_parts(prompt, brief, candidates, root, background), model, tool, max_tokens=4000)
+    tool = _tool('select_icon', 'Select the best candidate and explain how it should improve', properties)
+    decision = await _call_tool(parts, model, tool, max_tokens=4000)
+    return decision,previews[decision['selected']]
 
 
 async def _revise(prompt, candidate, decision, previews, model):
-    tool = _tool('submit_revised_icon', 'Submit one revised SVG candidate', dict(candidate=_candidate_schema()), ['candidate'])
+    tool = _tool('submit_revised_icon', 'Submit one revised SVG candidate', dict(candidate=_candidate_schema()))
     text = ('Revise this selected candidate while preserving its strongest idea.'
         f'\n\nOriginal request: {prompt}\nCandidate: {candidate.name}'
         f'\nCurrent SVG:\n{candidate.svg}\nCritique: {decision["critique"]}'
         f'\nRequested revision: {decision["revision"]}')
     parts = [Text(text)]
-    for label,path in previews: parts.extend([Text(label), InputImage(to_data_url(path))])
+    for label,image in previews: parts.extend([Text(label.replace('TintedLight', 'Tinted Light')), image])
     data = await _call_tool(parts, model, tool)
     return _clean_candidate(data['candidate'])
 
@@ -154,14 +151,10 @@ async def generate_icon(
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for round_idx in range(rounds):
-            round_root = root/f'round-{round_idx}'
-            decision = await _judge(prompt, brief, options, round_root, background, model)
+            decision,previews = await _judge(prompt, brief, options, root/f'round-{round_idx}', background, model)
             chosen = options[decision['selected']]
             feedback.append(dict(decision, candidate=chosen.name))
             if round_idx < rounds-1:
-                base = round_root/f'candidate-{decision["selected"]}'
-                previews = [('Default', base/'large/default.png'), ('Dark', base/'large/dark.png'),
-                    ('Tinted Light', base/'large/tinted-light.png'), ('Default at 32 px', base/'small/default.png')]
                 revised = await _revise(prompt, chosen, decision, previews, model)
                 options = [chosen,revised]
         icon = create_icon(chosen.svg, dest, background, overwrite)

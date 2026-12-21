@@ -1,4 +1,4 @@
-import plistlib, shutil
+import plistlib, shutil, pytest
 
 from iconmage import RENDITIONS, create_icon, install_icon, render_icon, verify_app
 
@@ -11,6 +11,8 @@ def test_icon_pipeline(tmp_path):
     svg = tmp_path/'artwork.svg'
     svg.write_text(SVG)
     icon = create_icon(svg, tmp_path/'AppIcon.icon', background='#fff2d5')
+    with pytest.raises(ValueError): create_icon(SVG.replace('300','200'), icon, background='bad color', overwrite=True)
+    assert (icon/'Assets/artwork.svg').read_text() == SVG
     renders = render_icon(icon, tmp_path/'renders')
     assert set(renders) == set(RENDITIONS)
     assert all(o.stat().st_size > 1000 for o in renders.values())

@@ -1,5 +1,12 @@
 <!-- do not remove -->
 
+## 0.1.2
+
+### Bug Fixes
+
+- Reject local file paths in model-generated SVG candidates ([#3](https://github.com/AnswerDotAI/iconmage/pull/3)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.1
 
 ### New Features

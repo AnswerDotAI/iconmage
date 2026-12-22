@@ -19,7 +19,7 @@ from functools import cache
 from importlib.resources import files
 from pathlib import Path
 
-__all__ = ['RENDITIONS', 'ictool_path', 'validate_svg', 'create_icon', 'render_icon', 'compile_icon',
+__all__ = ['RENDITIONS', 'ictool_path', 'validate_svg', 'validate_svg_text', 'create_icon', 'render_icon', 'compile_icon',
     'sign_app', 'install_icon', 'verify_app']
 
 RENDITIONS = dict(Default='default', Dark='dark', TintedLight='tinted-light', TintedDark='tinted-dark',
@@ -33,8 +33,6 @@ def _run(*args):
         detail = (result.stderr or result.stdout).strip()
         raise RuntimeError(f'{args[0]} failed ({result.returncode}): {detail}')
     return result
-
-
 
 
 
@@ -171,14 +169,21 @@ def validate_svg(
     ```
     """
     is_path = isinstance(svg, Path) or isinstance(svg, str) and not svg.lstrip().startswith('<')
-    text = Path(svg).read_text() if is_path else svg
-    root = ET.fromstring(text)
+    return validate_svg_text(Path(svg).read_text() if is_path else svg)
+
+
+def validate_svg_text(text: str) -> str:
+    "Validate inline 1024-square SVG without resolving file paths."
+    try: root = ET.fromstring(text)
+    except ET.ParseError as e: raise ValueError(f'Invalid SVG: {e}') from e
     if root.tag.rsplit('}', 1)[-1] != 'svg': raise ValueError('Artwork root must be <svg>')
     box = re.split(r'[\s,]+', (root.attrib.get('viewBox') or '').strip())
     try: nums = [float(o) for o in box]
     except ValueError: nums = None
     if nums != [0, 0, 1024, 1024]: raise ValueError('Artwork viewBox must be "0 0 1024 1024"')
     return text
+
+
 @cache
 def ictool_path() -> Path: # Path to Xcode Icon Composer's `ictool` binary
     "Return Icon Composer's bundled `ictool` executable."

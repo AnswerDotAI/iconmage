@@ -6,21 +6,20 @@
 result = await generate_icon('A bold geometric weather icon', 'AppIcon.icon')
 ```
 
-Invalid counts (`candidates < 2` or `rounds < 1`) or invalid SVG raise `ValueError`; existing destinations without `overwrite=True` raise `FileExistsError`; missing tool calls in model responses raise `RuntimeError`.
+Invalid counts (`candidates < 2` or `rounds < 1`) or invalid SVG raise `ValueError`; existing destinations without `overwrite=True` raise `FileExistsError`; missing tool calls in model responses raise `ValueError`.
 """
 # - order: 2
 # - title: Agent icon generation
 
 import json, tempfile
-import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from fastcore.utils import fenced_blocks, to_data_url
 from fastllm.acomplete import acomplete
-from aidialog.msg_parts import Completion, Msg, Text, InputImage
+from aidialog.msg_parts import Msg, Text, InputImage
 
-from .core import create_icon, render_icon, validate_svg
+from .core import create_icon, render_icon, validate_svg_text
 
 __all__ = ['Candidate', 'IconResult', 'generate_icon']
 
@@ -63,22 +62,27 @@ def _candidate_schema():
 
 async def _call_tool(parts, model, tool, max_tokens=20000):
     msg = Msg(role='user', content=parts)
-    stream = await acomplete([msg], model=model, system=DESIGN_SYSTEM, tools=[tool], tool_choice='required',
-        max_tokens=max_tokens, stream=True)
-    comp = None
-    async for chunk in stream:
-        if isinstance(chunk, Completion): comp = chunk
-    if comp is None: raise ValueError('Model stream ended without a completion')
-    calls = [o for o in comp.tool_calls if o.name == tool['function']['name']]
-    if not calls: raise ValueError(f'Model did not call {tool["function"]["name"]}')
-    return calls[0].arguments
+    comp = await acomplete([msg], model=model, system=DESIGN_SYSTEM, tools=[tool], tool_choice='required', max_tokens=max_tokens)
+    name = tool['function']['name']
+    for call in comp.tool_calls:
+        if call.name == name: return call.arguments
+    raise ValueError(f'Model did not call {name}')
 
 
 def _clean_candidate(data):
+    if not isinstance(data, dict) or not all(isinstance(data.get(k), str) for k in ('name', 'svg')): raise ValueError('Expected a name and SVG text')
     svg = data['svg'].strip()
     if svg.startswith('```') and (bs := fenced_blocks(svg)): svg = bs[0][1].strip()
-    validate_svg(svg)
-    return Candidate(data['name'], svg, data.get('rationale', ''))
+    return Candidate(data['name'], validate_svg_text(svg), data.get('rationale', ''))
+
+
+def _valid_candidates(items):
+    candidates = []
+    for o in items:
+        try: candidates.append(_clean_candidate(o))
+        except ValueError: pass
+    if len(candidates) < 2: raise ValueError(f'Only {len(candidates)} of {len(items)} candidates were valid SVG')
+    return candidates
 
 
 async def _generate(prompt, model, count, background):
@@ -89,35 +93,31 @@ async def _generate(prompt, model, count, background):
         f'The Icon Composer background will be {background}. Give each candidate a meaningful short name. Each SVG must '
         'use viewBox="0 0 1024 1024", occupy the central composition confidently, and remain simple enough for 32 px.')
     data = await _call_tool([Text(text)], model, tool)
-    candidates = []
-    for o in data['candidates']:
-        try: candidates.append(_clean_candidate(o))
-        except (ValueError, ET.ParseError): pass
-    if len(candidates) < 2: raise ValueError(f'Only {len(candidates)} of {count} candidates were valid SVG')
-    return data['brief'],candidates
+    return data['brief'],_valid_candidates(data['candidates'])
 
 
-async def _judge(prompt, brief, candidates, root, background, model):
+def _preview(candidate, background):
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        icon = create_icon(candidate.svg, base/'AppIcon.icon', background)
+        large = render_icon(icon, base/'large', ('Default', 'Dark', 'TintedLight'), width=256, height=256)
+        small = render_icon(icon, base/'small', ('Default',), width=32, height=32)
+        paths = {**large, 'Default at 32 px': small['Default']}
+        return candidate, [o for label,path in paths.items() for o in (Text(label), InputImage(to_data_url(path)))]
+
+
+async def _judge(prompt, brief, candidates, model):
     intro = ('Choose the strongest production icon for the original request below. Judge concept fit, silhouette, balance, '
         'contrast across appearances, and recognition in the 32 px render. These renders show the full square canvas: macOS '
         'crops the shipped icon to an inset rounded rectangle, so treat corner content as lost and judge the centred mark. '
         f'Return specific revision guidance even for the winner.\n\nRequest: {prompt}\nBrief: {brief}')
-    parts,previews = [Text(intro)],[]
-    for i,candidate in enumerate(candidates):
-        base = root/f'candidate-{i}'
-        icon = create_icon(candidate.svg, base/'AppIcon.icon', background)
-        large = render_icon(icon, base/'large', ('Default', 'Dark', 'TintedLight'), width=256, height=256)
-        small = render_icon(icon, base/'small', ('Default',), width=32, height=32)
-        parts.append(Text(f'Candidate {i}: {candidate.name}. {candidate.rationale}'))
-        paths = {**large, 'Default at 32 px': small['Default']}
-        images = [(label,InputImage(to_data_url(path))) for label,path in paths.items()]
-        for label,image in images: parts.extend([Text(label), image])
-        previews.append(images)
+    parts = [Text(intro)]
+    for i,(candidate,images) in enumerate(candidates):
+        parts.extend([Text(f'Candidate {i}: {candidate.name}. {candidate.rationale}'), *images])
     selected = dict(type='integer', minimum=0, maximum=len(candidates)-1)
     properties = dict(selected=selected, critique=dict(type='string'), revision=dict(type='string'))
     tool = _tool('select_icon', 'Select the best candidate and explain how it should improve', properties)
-    decision = await _call_tool(parts, model, tool, max_tokens=4000)
-    return decision,previews[decision['selected']]
+    return await _call_tool(parts, model, tool, max_tokens=4000)
 
 
 async def _revise(prompt, candidate, decision, previews, model):
@@ -126,9 +126,7 @@ async def _revise(prompt, candidate, decision, previews, model):
         f'\n\nOriginal request: {prompt}\nCandidate: {candidate.name}'
         f'\nCurrent SVG:\n{candidate.svg}\nCritique: {decision["critique"]}'
         f'\nRequested revision: {decision["revision"]}')
-    parts = [Text(text)]
-    for label,image in previews: parts.extend([Text(label.replace('TintedLight', 'Tinted Light')), image])
-    data = await _call_tool(parts, model, tool)
+    data = await _call_tool([Text(text), *previews], model, tool)
     return _clean_candidate(data['candidate'])
 
 
@@ -146,18 +144,17 @@ async def generate_icon(
     if rounds < 1: raise ValueError('rounds must be at least 1')
     dest = Path(dest)
     if dest.exists() and not overwrite: raise FileExistsError(dest)
-    brief,options = await _generate(prompt, model, candidates, background)
+    brief,originals = await _generate(prompt, model, candidates, background)
     feedback = []
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        for round_idx in range(rounds):
-            decision,previews = await _judge(prompt, brief, options, root/f'round-{round_idx}', background, model)
-            chosen = options[decision['selected']]
-            feedback.append(dict(decision, candidate=chosen.name))
-            if round_idx < rounds-1:
-                revised = await _revise(prompt, chosen, decision, previews, model)
-                options = [chosen,revised]
-        icon = create_icon(chosen.svg, dest, background, overwrite)
+    options = [_preview(c, background) for c in originals]
+    for round_idx in range(rounds):
+        decision = await _judge(prompt, brief, options, model)
+        chosen,images = options[decision['selected']]
+        feedback.append(dict(decision, candidate=chosen.name))
+        if round_idx < rounds-1:
+            revised = await _revise(prompt, chosen, decision, images, model)
+            options = [(chosen,images), _preview(revised, background)]
+    icon = create_icon(chosen.svg, dest, background, overwrite)
     render_dir = dest.parent/f'{dest.stem}-renders'
     renders = render_icon(icon, render_dir)
     manifest = dest.parent/f'{dest.stem}-generation.json'

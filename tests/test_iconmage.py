@@ -7,6 +7,16 @@ SVG = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
 </svg>'''
 
 
+def test_generated_candidates(tmp_path):
+    from iconmage.agent import _valid_candidates
+    path = tmp_path/'local.svg'
+    path.write_text(SVG)
+    items = [dict(name='file', svg=str(path)), dict(name='broken', svg='<svg>'), dict(name='blank', svg=None), {},
+             dict(name='circle', svg=SVG), dict(name='small', svg=SVG.replace('300','200'))]
+    assert [o.name for o in _valid_candidates(items)] == ['circle','small']
+    with pytest.raises(ValueError): _valid_candidates(items[:-1])
+
+
 def test_icon_pipeline(tmp_path):
     svg = tmp_path/'artwork.svg'
     svg.write_text(SVG)

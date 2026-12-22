@@ -20,11 +20,11 @@ Do not generate a new schema from assumptions. When a future Xcode rejects the t
 
 `generate_icon()` uses three forced fastllm tool calls rather than parsing prose or fenced JSON:
 
-1. Generate a structured brief and several complete SVG candidates.
+1. Generate a structured brief and several inline SVG candidates. Reject malformed SVG and local file paths. At least two valid candidates must remain.
 2. Select a candidate after seeing Default, Dark, Tinted Light, and 32-pixel renders.
 3. Revise the selected SVG from the critique, then compare the source and revision in the next round.
 
-Every fastllm call streams. The Codex Responses endpoint requires streaming, and fastllm emits a final normalized `Completion` after its deltas. The default `codex/gpt-5.6-terra` model uses the existing Codex authentication file. Other fastllm model strings work when their provider credentials are configured.
+`fastllm.acomplete` returns a final `Completion`, handling required streaming for the Codex Responses endpoint. The judge and reviser share each candidate's previews. Later rounds render only the new revision. The default `codex/gpt-5.6-terra` model uses the existing Codex authentication file. Other fastllm model strings work when their provider credentials are configured.
 
 The final `.icon` contains the selected SVG. A sibling generation manifest keeps the original prompt, structured brief, model, selected candidate, and every critique. Live model calls stay out of pytest because they spend tokens and depend on credentials.
 

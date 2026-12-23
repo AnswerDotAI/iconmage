@@ -19,7 +19,7 @@ from fastcore.utils import fenced_blocks, to_data_url
 from fastllm.acomplete import acomplete
 from aidialog.msg_parts import Msg, Text, InputImage
 
-from .core import create_icon, render_icon, validate_svg
+from .core import _check_overwrite, _srgb, create_icon, ictool_path, render_icon, validate_svg
 
 __all__ = ['Candidate', 'IconResult', 'generate_icon']
 
@@ -117,7 +117,10 @@ async def _judge(prompt, brief, candidates, model):
     selected = dict(type='integer', minimum=0, maximum=len(candidates)-1)
     properties = dict(selected=selected, critique=dict(type='string'), revision=dict(type='string'))
     tool = _tool('select_icon', 'Select the best candidate and explain how it should improve', properties)
-    return await _call_tool(parts, model, tool, max_tokens=4000)
+    decision = await _call_tool(parts, model, tool, max_tokens=4000)
+    i = decision['selected']
+    if type(i) is not int or not 0 <= i < len(candidates): raise ValueError(f'Invalid candidate index: {i!r}')
+    return decision,candidates[i]
 
 
 async def _revise(prompt, candidate, decision, previews, model):
@@ -137,27 +140,28 @@ async def generate_icon(
     model: str = 'codex/gpt-5.6-terra', # `fastllm` model string
     candidates: int = 4,          # SVG candidates to generate in the first round (at least 2)
     rounds: int = 2,              # Judge rounds (at least 1); each round before the last revises the winner
-    overwrite: bool = False,      # Replace `dest` if it already exists?
+    overwrite: bool = False,      # Replace an existing `.icon` document at `dest`?
 ) -> IconResult:                  # Final brief, winning `Candidate`, feedback, `.icon` path, renders, and manifest
     "Generate, visually critique, revise, and package an Apple icon from a natural-language brief."
     if candidates < 2: raise ValueError('candidates must be at least 2')
     if rounds < 1: raise ValueError('rounds must be at least 1')
-    dest = Path(dest)
-    if dest.exists() and not overwrite: raise FileExistsError(dest)
+    # Check local inputs and tools before paying for artwork.
+    _check_overwrite(Path(dest), overwrite)
+    _srgb(background)
+    ictool_path()
     brief,originals = await _generate(prompt, model, candidates, background)
     feedback = []
     options = [_preview(c, background) for c in originals]
     for round_idx in range(rounds):
-        decision = await _judge(prompt, brief, options, model)
-        chosen,images = options[decision['selected']]
+        decision,(chosen,images) = await _judge(prompt, brief, options, model)
         feedback.append(dict(decision, candidate=chosen.name))
         if round_idx < rounds-1:
             revised = await _revise(prompt, chosen, decision, images, model)
             options = [(chosen,images), _preview(revised, background)]
     icon = create_icon(chosen.svg, dest, background, overwrite)
-    render_dir = dest.parent/f'{dest.stem}-renders'
+    render_dir = icon.parent/f'{icon.stem}-renders'
     renders = render_icon(icon, render_dir)
-    manifest = dest.parent/f'{dest.stem}-generation.json'
+    manifest = icon.parent/f'{icon.stem}-generation.json'
     record = dict(prompt=prompt, brief=brief, model=model, background=background, candidate=asdict(chosen), feedback=feedback)
     manifest.write_text(json.dumps(record, indent=2) + '\n')
     return IconResult(brief, chosen, feedback, icon, renders, render_dir, manifest)

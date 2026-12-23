@@ -47,18 +47,26 @@ def _srgb(color):
     return 'extended-srgb:' + ','.join(f'{o:.5f}' for o in [*rgb, 1])
 
 
+def _check_overwrite(dest, overwrite):
+    "Return True only for an existing Icon Composer document we may replace. A missing destination needs no removal."
+    if not dest.exists(): return False
+    if not overwrite: raise FileExistsError(dest)
+    if dest.suffix!='.icon' or not (dest/'icon.json').is_file():
+        raise ValueError(f'Not an Icon Composer document: {dest}')
+    return True
+
+
 def create_icon(
     svg: str | Path,         # Path to a file or str containing SVG markup
     dest: str | Path,        # Path of the `.icon` document to create
     background: str = '#fff2d5', # Icon Composer background color as `#RGB` or `#RRGGBB`
-    overwrite: bool = False, # Replace `dest` if it already exists?
+    overwrite: bool = False, # Replace an existing `.icon` document at `dest`?
 ) -> Path:                   # Path to the created `.icon` bundle
     "Create an Icon Composer `.icon` document from a flat 1024-square SVG."
     dest = Path(dest)
-    exists = dest.exists()
-    if exists and not overwrite: raise FileExistsError(dest)
-    text,color = validate_svg(svg),_srgb(background)
-    if exists: shutil.rmtree(dest)
+    replace = _check_overwrite(dest, overwrite)
+    color,text = _srgb(background),validate_svg(svg)
+    if replace: shutil.rmtree(dest)
     template = files('iconmage')/'templates/silhouette.icon'
     shutil.copytree(template, dest)
     (dest/'Assets/artwork.svg').write_text(text)

@@ -23,6 +23,8 @@ def test_icon_pipeline(tmp_path):
     icon = create_icon(svg, tmp_path/'AppIcon.icon', background='#fff2d5')
     with pytest.raises(ValueError): create_icon(SVG.replace('300','200'), icon, background='bad color', overwrite=True)
     assert (icon/'Assets/artwork.svg').read_text() == SVG
+    with pytest.raises(ValueError): create_icon(SVG, icon/'Assets', overwrite=True)
+    create_icon(svg, icon, overwrite=True)
     renders = render_icon(icon, tmp_path/'renders')
     assert set(renders) == set(RENDITIONS)
     assert all(o.stat().st_size > 1000 for o in renders.values())

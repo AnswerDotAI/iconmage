@@ -1,5 +1,12 @@
 <!-- do not remove -->
 
+## 0.1.3
+
+### New Features
+
+- Distinguish SVG markup from filenames by type ([#4](https://github.com/AnswerDotAI/iconmage/pull/4)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.2
 
 ### Bug Fixes

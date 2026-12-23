@@ -1,5 +1,12 @@
 <!-- do not remove -->
 
+## 0.1.4
+
+### Bug Fixes
+
+- Limit overwrite to existing Icon Composer documents ([#5](https://github.com/AnswerDotAI/iconmage/pull/5)), thanks to [@jph00](https://github.com/jph00)
+
+
 ## 0.1.3
 
 ### New Features

@@ -19,7 +19,7 @@ from fastcore.utils import fenced_blocks, to_data_url
 from fastllm.acomplete import acomplete
 from aidialog.msg_parts import Msg, Text, InputImage
 
-from .core import create_icon, render_icon, validate_svg_text
+from .core import create_icon, render_icon, validate_svg
 
 __all__ = ['Candidate', 'IconResult', 'generate_icon']
 
@@ -73,7 +73,7 @@ def _clean_candidate(data):
     if not isinstance(data, dict) or not all(isinstance(data.get(k), str) for k in ('name', 'svg')): raise ValueError('Expected a name and SVG text')
     svg = data['svg'].strip()
     if svg.startswith('```') and (bs := fenced_blocks(svg)): svg = bs[0][1].strip()
-    return Candidate(data['name'], validate_svg_text(svg), data.get('rationale', ''))
+    return Candidate(data['name'], validate_svg(svg), data.get('rationale', ''))
 
 
 def _valid_candidates(items):

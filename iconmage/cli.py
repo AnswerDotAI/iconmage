@@ -5,6 +5,7 @@
 __all__ = ['main']
 
 import argparse, asyncio, json
+from pathlib import Path
 
 from .agent import generate_icon
 from .core import RENDITIONS, compile_icon, create_icon, install_icon, render_icon, verify_app
@@ -15,7 +16,7 @@ def _parser():
     commands = parser.add_subparsers(dest='command', required=True)
 
     create = commands.add_parser('create', help='Create a .icon document from SVG artwork')
-    create.add_argument('svg')
+    create.add_argument('svg', type=Path)
     create.add_argument('icon')
     create.add_argument('--background', default='#fff2d5')
     create.add_argument('--overwrite', action='store_true')

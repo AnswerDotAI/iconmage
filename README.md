@@ -69,9 +69,10 @@ Use a Developer ID identity instead of `-` for a distributable application. `ver
 ## Python API
 
 ```python
+from pathlib import Path
 from iconmage import create_icon, render_icon, compile_icon, install_icon, verify_app
 
-icon = create_icon('artwork.svg', 'AppIcon.icon', background='#fff2d5')
+icon = create_icon(Path('artwork.svg'), 'AppIcon.icon', background='#fff2d5')
 renders = render_icon(icon, 'previews')
 plist_entries = compile_icon(icon, 'MyApp.app/Contents/Resources', '14.0')
 ```

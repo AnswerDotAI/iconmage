@@ -3,7 +3,8 @@
 Turn flat 1024-square SVG artwork into `.icon` bundles (`create_icon`), render macOS appearance previews via `ictool` (`render_icon`), compile `Assets.car` and `.icns` resources via `actool` (`compile_icon`), and install or verify them on `.app` bundles (`install_icon`, `verify_app`).
 
 ```python
-icon = create_icon('artwork.svg', 'AppIcon.icon', background='#fff2d5')
+from pathlib import Path
+icon = create_icon(Path('artwork.svg'), 'AppIcon.icon', background='#fff2d5')
 renders = render_icon(icon, 'previews')
 plist_entries = compile_icon(icon, 'MyApp.app/Contents/Resources', '14.0')
 ```
@@ -19,7 +20,7 @@ from functools import cache
 from importlib.resources import files
 from pathlib import Path
 
-__all__ = ['RENDITIONS', 'ictool_path', 'validate_svg', 'validate_svg_text', 'create_icon', 'render_icon', 'compile_icon',
+__all__ = ['RENDITIONS', 'ictool_path', 'validate_svg', 'create_icon', 'render_icon', 'compile_icon',
     'sign_app', 'install_icon', 'verify_app']
 
 RENDITIONS = dict(Default='default', Dark='dark', TintedLight='tinted-light', TintedDark='tinted-dark',
@@ -47,7 +48,7 @@ def _srgb(color):
 
 
 def create_icon(
-    svg: str | Path,         # Path to an SVG file, or standalone SVG source text
+    svg: str | Path,         # Path to a file or str containing SVG markup
     dest: str | Path,        # Path of the `.icon` document to create
     background: str = '#fff2d5', # Icon Composer background color as `#RGB` or `#RRGGBB`
     overwrite: bool = False, # Replace `dest` if it already exists?
@@ -159,7 +160,7 @@ def sign_app(
     _run('codesign', '--force', '--sign', identity, *opts, app)
     return Path(app)
 def validate_svg(
-    svg: str | Path, # Path to an SVG file, or SVG source text
+    svg: str | Path, # Path to a file or str containing SVG markup
 ) -> str:            # Validated SVG XML text
     """Read and validate a 1024-square SVG, returning its text.
 
@@ -168,12 +169,7 @@ def validate_svg(
     assert validate_svg(svg) == svg
     ```
     """
-    is_path = isinstance(svg, Path) or isinstance(svg, str) and not svg.lstrip().startswith('<')
-    return validate_svg_text(Path(svg).read_text() if is_path else svg)
-
-
-def validate_svg_text(text: str) -> str:
-    "Validate inline 1024-square SVG without resolving file paths."
+    text = svg.read_text() if isinstance(svg, Path) else svg
     try: root = ET.fromstring(text)
     except ET.ParseError as e: raise ValueError(f'Invalid SVG: {e}') from e
     if root.tag.rsplit('}', 1)[-1] != 'svg': raise ValueError('Artwork root must be <svg>')

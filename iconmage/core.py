@@ -86,15 +86,12 @@ def render_icon(
     scale: int = 1,        # Pixel multiplier (`width=1024, scale=2` writes a 2048 px PNG)
 ) -> dict[str, Path]:      # Mapping of `{rendition_name: png_path}`
     "Render an Icon Composer document in each requested appearance via `ictool`."
-    icon,dest = Path(icon),Path(dest)
+    dest = Path(dest)
+    rendered = {name:dest/f'{RENDITIONS[name]}.png' for name in renditions}
     dest.mkdir(parents=True, exist_ok=True)
-    rendered = {}
-    for rendition in renditions:
-        out = dest/f'{RENDITIONS[rendition]}.png'
-        size = ['--width', width, '--height', height, '--scale', scale]
-        _run(ictool_path(), icon, '--export-image', '--output-file', out, '--platform', 'macOS',
-            '--rendition', rendition, *size)
-        rendered[rendition] = out
+    for name,path in rendered.items():
+        _run(ictool_path(), icon, '--export-image', '--output-file', path, '--platform', 'macOS',
+            '--rendition', name, '--width', width, '--height', height, '--scale', scale)
     return rendered
 
 
